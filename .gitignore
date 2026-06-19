@@ -1,0 +1,24 @@
+# ===== NEVER commit these =====
+
+# Secrets / keys / environment files
+.env
+.env.*
+*.key
+secrets.*
+
+# Python virtual environment (huge, machine-specific)
+venv/
+env/
+__pycache__/
+*.pyc
+
+# The cabinet may contain text from private documents
+cabinet.json
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Editor folders
+.vscode/
+.idea/

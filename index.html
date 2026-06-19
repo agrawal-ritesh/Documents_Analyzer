@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ask Your Documents</title>
+<style>
+  :root {
+    --ink: #1a1f2b;
+    --paper: #fbfaf7;
+    --line: #e3ded3;
+    --accent: #2f6f5e;       /* deep archival green */
+    --accent-soft: #e8f0ec;
+    --muted: #6b7280;
+    --warn: #9a3b2e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 48px 24px 80px; }
+
+  header { margin-bottom: 36px; border-bottom: 2px solid var(--ink); padding-bottom: 20px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h1 { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; margin-top: 6px; }
+  .sub { color: var(--muted); margin-top: 8px; font-size: 15px; }
+
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    padding: 22px;
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 14px; font-weight: 700; }
+
+  /* key field */
+  .keyrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  input[type=password], input[type=text] {
+    flex: 1; min-width: 200px;
+    border: 1px solid var(--line); border-radius: 9px;
+    padding: 11px 13px; font-size: 14px; font-family: inherit; background: var(--paper);
+  }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  .hint { font-size: 12.5px; color: var(--muted); margin-top: 9px; }
+  .hint a { color: var(--accent); }
+
+  /* dropzone */
+  .drop {
+    border: 2px dashed var(--line); border-radius: 12px;
+    padding: 30px 20px; text-align: center; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { color: var(--accent); }
+  .drop small { display:block; color: var(--muted); margin-top: 6px; font-size: 12.5px; }
+
+  .docs { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    background: var(--accent-soft); color: var(--accent);
+    border-radius: 20px; padding: 5px 12px; font-size: 12.5px; font-weight: 600;
+  }
+
+  /* ask */
+  textarea {
+    width: 100%; border: 1px solid var(--line); border-radius: 10px;
+    padding: 13px; font-size: 15px; font-family: inherit; resize: vertical; min-height: 64px; background: var(--paper);
+  }
+  .btn {
+    margin-top: 12px; background: var(--accent); color: #fff; border: none;
+    border-radius: 10px; padding: 12px 22px; font-size: 15px; font-weight: 700;
+    cursor: pointer; transition: opacity .15s;
+  }
+  .btn:hover { opacity: .9; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* answer */
+  #answer { margin-top: 8px; }
+  .qa { border-left: 3px solid var(--accent); padding: 4px 0 4px 16px; margin-bottom: 22px; }
+  .qa .q { font-weight: 700; margin-bottom: 8px; }
+  .qa .a { white-space: pre-wrap; }
+  .src { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+  .err { color: var(--warn); font-weight: 600; }
+  .spin { color: var(--muted); font-style: italic; }
+  .empty { color: var(--muted); font-style: italic; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Retrieval-Augmented Answers</div>
+    <h1>Ask your documents</h1>
+    <p class="sub">Upload a PDF or text file, then ask anything. Answers come only from what's inside your files — if it's not there, it says so.</p>
+  </header>
+
+  <div class="card" id="keyCard">
+    <h2>NVIDIA API key</h2>
+    <div class="keyrow">
+      <input type="password" id="key" placeholder="nvapi-...">
+      <button class="btn" style="margin-top:0" onclick="saveKey()">Save key</button>
+    </div>
+    <p class="hint" id="keyHint">Get a free key at <a href="https://build.nvidia.com" target="_blank">build.nvidia.com</a>. It stays in this browser only.</p>
+  </div>
+
+  <div class="card">
+    <h2>Your documents</h2>
+    <div class="drop" id="drop">
+      <strong>Click to choose a file</strong> or drag it here
+      <small>PDF or .txt — uses the text inside, not scanned images</small>
+      <input type="file" id="file" accept=".pdf,.txt" hidden>
+    </div>
+    <div class="docs" id="docs"></div>
+  </div>
+
+  <div class="card">
+    <h2>Your question</h2>
+    <textarea id="q" placeholder="e.g. What is this document about?"></textarea>
+    <button class="btn" id="askBtn" onclick="ask()">Ask</button>
+  </div>
+
+  <div id="answer">
+    <p class="empty">Answers will appear here.</p>
+  </div>
+</div>
+
+<script>
+  // A simple per-browser session id so your docs stay yours.
+  let session = sessionStorage.getItem("session");
+  if (!session) { session = "s" + Math.random().toString(36).slice(2); sessionStorage.setItem("session", session); }
+
+  let apiKey = sessionStorage.getItem("nvkey") || "";
+  if (apiKey) { document.getElementById("key").value = apiKey; markKeySaved(); }
+
+  function saveKey() {
+    apiKey = document.getElementById("key").value.trim();
+    sessionStorage.setItem("nvkey", apiKey);
+    markKeySaved();
+  }
+  function markKeySaved() {
+    document.getElementById("keyHint").innerHTML = apiKey
+      ? "Key saved in this browser. &check;"
+      : 'Get a free key at <a href="https://build.nvidia.com" target="_blank">build.nvidia.com</a>.';
+  }
+
+  const drop = document.getElementById("drop");
+  const fileInput = document.getElementById("file");
+  drop.addEventListener("click", () => fileInput.click());
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", e => {
+    e.preventDefault(); drop.classList.remove("over");
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener("change", () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+
+  function handleFile(file) {
+    if (!apiKey) { showError("Add your NVIDIA key first."); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const b64 = reader.result.split(",")[1];
+      setDropMsg("Reading and filing " + file.name + " ...");
+      fetch("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session, key: apiKey, filename: file.name, data: b64 })
+      }).then(r => r.json()).then(res => {
+        if (res.error) { resetDropMsg(); showError(res.error); return; }
+        resetDropMsg();
+        renderDocs(res.documents);
+      }).catch(() => { resetDropMsg(); showError("Upload failed. Is the server running?"); });
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function setDropMsg(msg) { drop.innerHTML = '<span class="spin">' + msg + '</span>'; }
+  function resetDropMsg() {
+    drop.innerHTML = '<strong>Click to choose a file</strong> or drag it here<small>PDF or .txt — uses the text inside, not scanned images</small>';
+  }
+  function renderDocs(docs) {
+    document.getElementById("docs").innerHTML = (docs || []).map(d => '<span class="chip">' + escapeHtml(d) + '</span>').join("");
+  }
+
+  function ask() {
+    const q = document.getElementById("q").value.trim();
+    if (!q) return;
+    if (!apiKey) { showError("Add your NVIDIA key first."); return; }
+    const btn = document.getElementById("askBtn");
+    btn.disabled = true;
+    prependAnswer('<div class="qa"><div class="q">' + escapeHtml(q) + '</div><div class="a spin">Thinking…</div></div>', true);
+
+    fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session, key: apiKey, question: q })
+    }).then(r => r.json()).then(res => {
+      btn.disabled = false;
+      if (res.error) { updateLatest('<span class="err">' + escapeHtml(res.error) + '</span>'); return; }
+      let html = escapeHtml(res.answer);
+      if (res.sources && res.sources.length) {
+        html += '<div class="src">Based on: ' + res.sources.map(escapeHtml).join(", ") + '</div>';
+      }
+      updateLatest(html);
+    }).catch(() => { btn.disabled = false; updateLatest('<span class="err">Request failed. Is the server running?</span>'); });
+    document.getElementById("q").value = "";
+  }
+
+  const answerBox = document.getElementById("answer");
+  function prependAnswer(html, clearEmpty) {
+    if (clearEmpty && answerBox.querySelector(".empty")) answerBox.innerHTML = "";
+    answerBox.insertAdjacentHTML("afterbegin", html);
+  }
+  function updateLatest(innerHtml) {
+    const latest = answerBox.querySelector(".qa .a");
+    if (latest) latest.innerHTML = innerHtml;
+  }
+  function showError(msg) {
+    prependAnswer('<div class="qa"><div class="a"><span class="err">' + escapeHtml(msg) + '</span></div></div>', true);
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+
+  // Enter to ask (Shift+Enter for newline)
+  document.getElementById("q").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
+  });
+</script>
+</body>
+</html>
